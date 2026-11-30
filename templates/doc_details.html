@@ -1,18 +1,80 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Document Detail - IRWA Search Engine</title>
-</head>
-<body>
-<div><a href="/" >Home</a></div>
-<div><a href="/stats" >Stats</a></div>
-<div><a href="/dashboard" >Dashboard</a></div>
-<h1>Document Detail Page</h1>
-<p>This is a placeholder for document details.</p>
-<p>Here you can display more information about the document.</p>
-<p>For example, you might show the full text of the document, metadata, or other relevant details.</p>
-<p>You can also include links to related documents or resources.</p>
-<p>Feel free to customize this page to fit the needs of your application.</p>
-</body>
-</html>
+{% extends "base.html" %}
+{% block page_title %}{{ page_title }}
+    <script>
+        // Web analytics: dwell time and outbound clicks.
+        // sendBeacon delivers the message even while the page is being closed, so the
+        // dwell time is recorded whether the user goes back, opens another page,
+        // or closes the tab (the back button often restores the results page from the
+        // browser cache without asking the server, so the server alone cannot see it).
+        (function () {
+            const clickId = {{ click_id | tojson }};
+            if (!clickId || !navigator.sendBeacon) return;
+            const send = (url) => { const f = new FormData(); f.append('click_id', clickId); navigator.sendBeacon(url, f); };
+            let sent = false;
+            window.addEventListener('pagehide', () => { if (!sent) { sent = true; send('{{ url_for("track_dwell") }}'); } });
+            const out = document.getElementById('outbound-link');
+            if (out) out.addEventListener('click', () => send('{{ url_for("track_outbound") }}'));
+        })();
+    </script>
+{% endblock %}
+{% block content %}
+    {% if back_url %}<p class="small"><a href="{{ back_url }}">← Back to results</a></p>{% endif %}
+
+    <h4>{{ doc.title }}</h4>
+    <p class="result-meta">
+        {% if doc.brand %}<strong>{{ doc.brand }}</strong>{% endif %}
+        {% if doc.category %}{% if doc.brand %} · {% endif %}{{ doc.category }}{% endif %}
+        {% if doc.sub_category %} › {{ doc.sub_category }}{% endif %}
+    </p>
+
+    <p>
+        {% if doc.selling_price %}<span class="price" style="font-size:1.4em">₹{{ '{:,.0f}'.format(doc.selling_price) }}</span>{% endif %}
+        {% if doc.actual_price and doc.selling_price and doc.actual_price > doc.selling_price %}
+            <span class="old-price">₹{{ '{:,.0f}'.format(doc.actual_price) }}</span>
+        {% endif %}
+        {% if doc.discount %}<span class="discount">{{ '%.0f' % doc.discount }}% off</span>{% endif %}
+        &nbsp;
+        {% if doc.average_rating %}
+            <span class="rating {% if doc.average_rating < 3 %}low{% endif %}">{{ doc.average_rating }} ★</span>
+        {% else %}<span class="small text-muted">no rating yet</span>{% endif %}
+        &nbsp;
+        {% if doc.out_of_stock %}<span class="stock-out">Out of stock</span>
+        {% else %}<span class="small" style="color:#1e7e34">In stock</span>{% endif %}
+    </p>
+
+    {% if doc.url %}
+        <p><a id="outbound-link" class="btn btn-primary btn-sm" href="{{ doc.url }}" target="_blank" rel="noopener">View on original site ↗</a></p>
+    {% endif %}
+
+    {% if doc.description %}
+        <h6 class="mt-4">Description</h6>
+        <p>{{ doc.description }}</p>
+    {% endif %}
+
+    <h6 class="mt-4">Product details</h6>
+    <table class="table table-sm details-table">
+        {% for key, value in (doc.product_details or {}).items() %}
+            <tr><th>{{ key }}</th><td>{{ value }}</td></tr>
+        {% endfor %}
+        <tr><th>Seller</th><td>{{ doc.seller or '—' }}</td></tr>
+        <tr><th>Product ID</th><td><code>{{ doc.pid }}</code></td></tr>
+        {% if rank %}<tr><th>Position in your results</th><td>#{{ rank }}</td></tr>{% endif %}
+    </table>
+
+    <script>
+        // Web analytics: dwell time and outbound clicks.
+        // sendBeacon delivers the message even while the page is being closed, so the
+        // dwell time is recorded whether the user goes back, opens another page,
+        // or closes the tab (the back button often restores the results page from the
+        // browser cache without asking the server, so the server alone cannot see it).
+        (function () {
+            const clickId = {{ click_id | tojson }};
+            if (!clickId || !navigator.sendBeacon) return;
+            const send = (url) => { const f = new FormData(); f.append('click_id', clickId); navigator.sendBeacon(url, f); };
+            let sent = false;
+            window.addEventListener('pagehide', () => { if (!sent) { sent = true; send('{{ url_for("track_dwell") }}'); } });
+            const out = document.getElementById('outbound-link');
+            if (out) out.addEventListener('click', () => send('{{ url_for("track_outbound") }}'));
+        })();
+    </script>
+{% endblock %}

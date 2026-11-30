@@ -2,30 +2,221 @@
 {% block page_title %}{{ page_title }}{% endblock %}
 
 {% block header %}
-    <!-- Next tag loads Charts.js https://www.chartjs.org/docs/latest/ -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.6.2/chart.min.js"
-            integrity="sha512-tMabqarPtykgDtdtSqCL3uLVM0gS1ZkUAVhRFu1vSEFgvB73niFQWJuvviDyBGBH22Lcau4rHB5p2K2T0Xvr6Q=="
-            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- Chart.js draws the charts in the browser from the numbers computed in myapp/analytics/dashboard.py -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        .container { max-width: 1100px; }
+        .kpi { border: 1px solid #e3e3e3; border-radius: 6px; padding: 10px 12px; height: 100%; }
+        .kpi-value { font-size: 1.6em; font-weight: 700; color: #212529; }
+        .kpi-label { font-size: 0.85em; font-weight: 600; }
+        .kpi-note { font-size: 0.75em; color: #6c757d; }
+        .panel { border: 1px solid #e3e3e3; border-radius: 6px; padding: 12px; margin-bottom: 16px; height: calc(100% - 16px); }
+        .panel h6 { margin-bottom: 2px; }
+        .explain { font-size: 0.8em; color: #6c757d; margin-bottom: 8px; }
+        .chart-box { position: relative; height: 220px; }
+    </style>
 {% endblock %}
 
 {% block content %}
+    <h4>Analytics dashboard</h4>
+    <p class="small text-muted">How people use the search engine since the server started.
+        Data is kept in memory. Raw tables: <a href="{{ url_for('export_analytics') }}">analytics/export.json</a></p>
 
-    <!--
-    Examples of what to show in Dashboard:
+    {% if not d.has_data %}
+        <p>No activity yet. Run a few searches and open some products, then come back.</p>
+    {% else %}
 
-    - Ranking of visited documents (from results page)
-    - Visitor's preferred browsers
-    - Visitor's city (from IP)
-    - preferred queries ranking
-    - preferred terms
-    - etc.
+    <!-- ===== Key indicators ===== -->
+    <div class="row">
+        {% for k in d.kpis %}
+            <div class="col-6 col-md-3 mb-3">
+                <div class="kpi">
+                    <div class="kpi-label">{{ k.label }}</div>
+                    <div class="kpi-value">{{ k.value }}</div>
+                    <div class="kpi-note">{{ k.note }}</div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
 
-    -->
+    <!-- ===== Search quality ===== -->
+    <h5 class="mt-2">Search quality</h5>
+    <div class="row">
+        <div class="col-md-6"><div class="panel">
+            <h6>Clicks by result position</h6>
+            <div class="explain">How many clicks each position of the results list received. Most clicks on positions 1–3
+                means the ranking puts useful products first; clicks spread to lower positions suggest the best products are ranked too low.</div>
+            <div class="chart-box"><canvas id="chart-rank"></canvas></div>
+        </div></div>
+        <div class="col-md-6"><div class="panel">
+            <h6>Ranking methods compared</h6>
+            <div class="explain">Searches made with each ranking method (bars) and the share of those searches that got
+                at least one click (line). A higher click-through rate is an online signal that the method's results are more useful.</div>
+            <div class="chart-box"><canvas id="chart-methods"></canvas></div>
+        </div></div>
+    </div>
+    <table class="table table-sm small mb-4">
+        <tr><th>Method</th><th>Searches</th><th>Click-through rate</th><th>Average click position</th></tr>
+        {% for name, m in d.methods.items() %}
+            <tr><td>{{ name }}</td><td>{{ m.searches }}</td><td>{{ m.ctr }}%</td><td>{{ m.avg_rank or '—' }}</td></tr>
+        {% endfor %}
+    </table>
 
-    <h3>Dashboard</h3>
-    <iframe src="/plot_number_of_views" width="600" height="400" style="border: none;"></iframe>
+    <!-- ===== Queries ===== -->
+    <h5>Queries</h5>
+    <div class="row">
+        <div class="col-md-4"><div class="panel">
+            <h6>Query length</h6>
+            <div class="explain">Number of words per search. Our retrieval requires every word to match (AND),
+                so long queries are more likely to return nothing.</div>
+            <div class="chart-box"><canvas id="chart-length"></canvas></div>
+        </div></div>
+        <div class="col-md-4"><div class="panel">
+            <h6>Most frequent queries</h6>
+            <div class="explain">What users search for most.</div>
+            <table class="table table-sm small">{% for q, n in d.top_queries %}<tr><td>{{ q }}</td><td class="text-right">{{ n }}</td></tr>{% endfor %}</table>
+        </div></div>
+        <div class="col-md-4"><div class="panel">
+            <h6>Most frequent terms</h6>
+            <div class="explain">Words actually searched, after removing budgets and filler words ("under 1000", "show me")
+                and mapping "man"/"woman" to "men"/"women": the product types, colours and materials in demand.</div>
+            <table class="table table-sm small">{% for t, n in d.top_terms %}<tr><td>{{ t }}</td><td class="text-right">{{ n }}</td></tr>{% endfor %}</table>
+        </div></div>
+    </div>
+    <div class="panel" style="height:auto">
+        <h6>Searches with no results</h6>
+        <div class="explain">Needs the engine fails to meet. Useful to decide which synonyms or relaxed matching to add.</div>
+        {% if d.zero_queries %}
+            <table class="table table-sm small mb-0">{% for q, n in d.zero_queries %}<tr><td>{{ q }}</td><td class="text-right">{{ n }}</td></tr>{% endfor %}</table>
+        {% else %}<p class="small mb-0">None so far.</p>{% endif %}
+    </div>
 
+    <!-- ===== Products ===== -->
+    <h5>Products</h5>
+    <div class="row">
+        <div class="col-md-6"><div class="panel">
+            <h6>Dwell time on product pages</h6>
+            <div class="explain">Time between opening a product and leaving it. Very short visits (&lt; 5 s) usually mean
+                the product was not what the user expected from the results page; longer visits suggest real interest.</div>
+            <div class="chart-box"><canvas id="chart-dwell"></canvas></div>
+        </div></div>
+        <div class="col-md-6"><div class="panel">
+            <h6>Most clicked products</h6>
+            <div class="explain">Products opened most often, with their average dwell time.</div>
+            <table class="table table-sm small">
+                <tr><th>Product</th><th>Clicks</th><th>Avg dwell</th></tr>
+                {% for p in d.top_docs %}
+                    <tr><td><a href="{{ url_for('doc_details', pid=p.pid) }}">{{ p.title }}</a>{% if p.brand %} <span class="text-muted">({{ p.brand }})</span>{% endif %}</td>
+                        <td>{{ p.clicks }}</td><td>{{ p.avg_dwell ~ ' s' if p.avg_dwell is not none else '—' }}</td></tr>
+                {% else %}<tr><td colspan="3">No clicks yet.</td></tr>{% endfor %}
+            </table>
+        </div></div>
+    </div>
+    <div class="row">
+        <div class="col-md-6"><div class="panel">
+            <h6>Clicks by brand</h6>
+            <div class="explain">Which brands attract attention in the results.</div>
+            <table class="table table-sm small">{% for b, n in d.top_brands %}<tr><td>{{ b }}</td><td class="text-right">{{ n }}</td></tr>{% else %}<tr><td>No clicks yet.</td></tr>{% endfor %}</table>
+        </div></div>
+        <div class="col-md-6"><div class="panel">
+            <h6>Clicks by sub-category</h6>
+            <div class="explain">Which kinds of products users open.</div>
+            <table class="table table-sm small">{% for c, n in d.top_categories %}<tr><td>{{ c }}</td><td class="text-right">{{ n }}</td></tr>{% else %}<tr><td>No clicks yet.</td></tr>{% endfor %}</table>
+        </div></div>
+    </div>
 
+    <!-- ===== Visitors and sessions ===== -->
+    <h5>Visitors and sessions</h5>
+    <div class="row">
+        <div class="col-md-4"><div class="panel">
+            <h6>Browsers</h6>
+            <div class="explain">Browser of each session; tells us which browsers the interface must support first.</div>
+            <div class="chart-box"><canvas id="chart-browsers"></canvas></div>
+        </div></div>
+        <div class="col-md-4"><div class="panel">
+            <h6>Operating systems</h6>
+            <div class="explain">Operating system of each session.</div>
+            <div class="chart-box"><canvas id="chart-os"></canvas></div>
+        </div></div>
+        <div class="col-md-4"><div class="panel">
+            <h6>Devices</h6>
+            <div class="explain">Desktop, mobile or tablet. A large mobile share would justify a mobile-first results layout.</div>
+            <div class="chart-box"><canvas id="chart-devices"></canvas></div>
+        </div></div>
+    </div>
+    <div class="panel" style="height:auto">
+        <h6>Activity by hour of the day (UTC)</h6>
+        <div class="explain">Pages served per hour. Shows when the site is used, for example to plan maintenance in quiet hours.</div>
+        <div class="chart-box"><canvas id="chart-hours"></canvas></div>
+    </div>
+
+    <!-- ===== Missions ===== -->
+    <h5>Missions (goals)</h5>
+    <p class="small">{{ d.mission_stats.missions }} missions · {{ d.mission_stats.research }} research missions
+        ({{ d.mission_stats.linked }} missions continued a goal from an earlier visit) · {{ d.mission_stats.refinements }} query refinements</p>
+    <div class="row">
+        <div class="col-md-6"><div class="panel">
+            <h6>Queries per mission</h6>
+            <div class="explain">How many searches users need for one goal. Many queries per mission means users keep
+                reformulating because the first results did not satisfy them.</div>
+            <div class="chart-box"><canvas id="chart-qpm"></canvas></div>
+        </div></div>
+        <div class="col-md-6"><div class="panel">
+            <h6>Missions per session</h6>
+            <div class="explain">How many different goals users pursue in one sit-down.</div>
+            <div class="chart-box"><canvas id="chart-mps"></canvas></div>
+        </div></div>
+    </div>
+
+    <!-- ===== Technical ===== -->
+    <h5>Pages and server time</h5>
+    <div class="explain">Requests per page and server processing time. Search time includes the ranking, the RAG call to
+        the LLM (about 1 s) and, once per server start, the Word2Vec training (about 1 minute) the first time that method is chosen.</div>
+    <table class="table table-sm small">
+        <tr><th>Page</th><th>Requests</th><th>Avg time (ms)</th><th>Max time (ms)</th></tr>
+        {% for p in d.pages %}<tr><td><code>{{ p.endpoint }}</code></td><td>{{ p.requests }}</td><td>{{ p.avg_ms }}</td><td>{{ p.max_ms }}</td></tr>{% endfor %}
+    </table>
+
+    <script>
+        const D = {{ d.charts | tojson }};
+        const RED = '#c8102e', GREY = '#6c757d';
+        const PALETTE = ['#c8102e', '#1f77b4', '#2ca02c', '#ff7f0e', '#9467bd', '#8c564b', '#17becf', '#7f7f7f'];
+        const intAxis = { beginAtZero: true, ticks: { precision: 0 } };
+        function bar(id, s, xTitle, yTitle) {
+            new Chart(document.getElementById(id), {
+                type: 'bar',
+                data: { labels: s.labels, datasets: [{ data: s.values, backgroundColor: RED }] },
+                options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
+                    scales: { x: { title: { display: true, text: xTitle } },
+                              y: { ...intAxis, title: { display: true, text: yTitle } } } }
+            });
+        }
+        function doughnut(id, s) {
+            new Chart(document.getElementById(id), {
+                type: 'doughnut',
+                data: { labels: s.labels, datasets: [{ data: s.values, backgroundColor: PALETTE }] },
+                options: { maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+            });
+        }
+        bar('chart-rank', D.clicks_by_rank, 'Position in the results', 'Clicks');
+        new Chart(document.getElementById('chart-methods'), {
+            data: { labels: D.methods.labels, datasets: [
+                { type: 'bar', label: 'Searches', data: D.methods.searches, backgroundColor: RED, yAxisID: 'y' },
+                { type: 'line', label: 'Click-through rate (%)', data: D.methods.ctr, borderColor: GREY,
+                  backgroundColor: GREY, yAxisID: 'y2' }] },
+            options: { maintainAspectRatio: false, scales: {
+                y: { ...intAxis, title: { display: true, text: 'Searches' } },
+                y2: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false },
+                      title: { display: true, text: 'CTR (%)' } } } }
+        });
+        bar('chart-length', D.query_length, 'Words in the query', 'Searches');
+        bar('chart-dwell', D.dwell, 'Time on the product page', 'Clicks');
+        bar('chart-hours', D.hours, 'Hour (UTC)', 'Pages served');
+        doughnut('chart-browsers', D.browsers);
+        doughnut('chart-os', D.os);
+        doughnut('chart-devices', D.devices);
+        bar('chart-qpm', D.queries_per_mission, 'Queries in the mission', 'Missions');
+        bar('chart-mps', D.missions_per_session, 'Missions in the session', 'Sessions');
+    </script>
+    {% endif %}
 {% endblock %}
-
-

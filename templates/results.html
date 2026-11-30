@@ -1,27 +1,89 @@
 {% extends "base.html" %}
 {% block page_title %}{{ page_title }}{% endblock %}
 {% block content %}
-    Found <strong>{{ found_counter }}</strong> results...
-    <hr>
+    <!-- Search box repeated on the results page, keeping the query and method -->
+    <form class="d-flex mb-3" method="GET" action="{{ url_for('search') }}">
+        <input class="form-control mr-2" name="q" type="search" value="{{ search_query }}" aria-label="Search" required>
+        <select class="custom-select mr-2" name="method" style="max-width: 230px" aria-label="Ranking method">
+            {% for key, (label, _) in methods.items() %}
+                <option value="{{ key }}" {% if key == method %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button class="btn btn-primary" type="submit">Search</button>
+    </form>
+
+    <p class="small text-muted">
+        <strong>{{ found_counter }}</strong> products contain all the query terms
+        · ranked with <strong>{{ methods[method][0] }}</strong>
+        · {{ '%.0f' % elapsed_ms }} ms
+        {% if duplicates_hidden %} · {{ duplicates_hidden }} identical listings grouped{% endif %}
+    </p>
+
+    {% if searched_as or budget %}
+        <p class="small">
+            {% if searched_as %}Searched for: <strong>{{ searched_as }}</strong>{% if budget %} · {% endif %}{% endif %}
+            {% if budget %}Price filter: <strong>{{ budget }}</strong>
+                {% if price_filtered %}({{ price_filtered }} matching products outside this range were removed){% endif %}{% endif %}
+        </p>
+    {% endif %}
+
     {% if rag_response %}
-        <div class="mb-4 p-3" style="border: 1px solid #ccc; border-radius: 5px; background-color: #f9f9f9;">
-            <h5>AI-Generated Summary:</h5>
-            <p>{{ rag_response }}</p>
+        <div class="mb-3 p-3" style="border: 1px solid #ccc; border-radius: 5px; background-color: #f9f9f9;">
+            <h5>AI-Generated Summary</h5>
+            <div style="white-space: pre-line">{{ rag_response.text }}</div>
+            {% if rag_response.products %}
+                <div class="small mt-2">Recommended:
+                    {% for p in rag_response.products %}
+                        <a href="{{ url_for('doc_details', pid=p.pid, search_id=search_id, rank=p.rank) }}">#{{ p.rank }} {{ p.title }}</a>{% if not loop.last %} · {% endif %}
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <div class="small text-muted mt-1">
+                {% if rag_response.note %}{{ rag_response.note }} · {% endif %}
+                {{ rag_response.mode }} RAG{% if rag_response.used_llm %} · LLM {{ '%.0f' % rag_response.latency_ms }} ms{% endif %}
+                · <a href="{{ url_for('rag_compare', q=search_query, method=method) }}">compare with baseline</a>
+            </div>
         </div>
     {% endif %}
-    <hr>
+
     {% for item in results_list %}
-        <div class="pb-3">
-            <div class="doc-title">
-                <a href="{{ item.url }}">{{ item.title }}...
-                </a>
+        <div class="result">
+            <!-- link to OUR details page; rank + search_id let the analytics know which query/position was clicked -->
+            <div class="result-title">
+                {{ item.rank }}. <a href="{{ url_for('doc_details', pid=item.pid, search_id=search_id, rank=item.rank) }}">{{ item.title }}</a>
             </div>
-            <div class="doc-desc">
-                {{ item.doc_date }} — {{ item.description }}
+            <div class="result-meta">
+                {% if item.brand %}<strong>{{ item.brand }}</strong>{% endif %}
+                {% if item.sub_category %}{% if item.brand %} · {% endif %}{{ item.sub_category }}{% endif %}
+                {% if item.identical_listings %} · +{{ item.identical_listings }} identical listing{{ 's' if item.identical_listings > 1 }}{% endif %}
             </div>
-
+            <div>
+                {% if item.selling_price %}<span class="price">₹{{ '{:,.0f}'.format(item.selling_price) }}</span>{% endif %}
+                {% if item.actual_price and item.selling_price and item.actual_price > item.selling_price %}
+                    <span class="old-price">₹{{ '{:,.0f}'.format(item.actual_price) }}</span>
+                {% endif %}
+                {% if item.discount %}<span class="discount">{{ '%.0f' % item.discount }}% off</span>{% endif %}
+                &nbsp;
+                {% if item.average_rating %}
+                    <span class="rating {% if item.average_rating < 3 %}low{% endif %}">{{ item.average_rating }} ★</span>
+                {% else %}
+                    <span class="small text-muted">no rating</span>
+                {% endif %}
+                {% if item.out_of_stock %}&nbsp;<span class="stock-out">Out of stock</span>{% endif %}
+            </div>
+            {% if item.key_attributes %}
+                <div>{% for k, v in item.key_attributes.items() %}<span class="attr">{{ k }}: {{ v }}</span>{% endfor %}</div>
+            {% endif %}
+            {% if item.description %}
+                <div class="small mt-1">{{ item.description[:220] }}{% if item.description|length > 220 %}…{% endif %}</div>
+            {% endif %}
+            <div class="small mt-1">
+                {% if item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener">View on original site ↗</a>{% endif %}
+                <span class="score">&nbsp;score {{ item.score }}</span>
+            </div>
         </div>
-
+    {% else %}
+        <p>No product contains all the words of your query. Try fewer or more general words
+           (for example "silk dress" instead of "women red silk party dress").</p>
     {% endfor %}
 {% endblock %}
-

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block page_title %}{{ page_title }}{% endblock %}
+{% block header %}<style>.container { max-width: 1100px; } pre { white-space: pre-wrap; font-size: 0.75em; }</style>{% endblock %}
+{% block content %}
+    <h4>RAG: baseline vs improved</h4>
+    <p class="small text-muted">Runs both RAG versions on the same query. The baseline is the pipeline from the course
+        template (raw query, PID + title of 20 results). The improved version parses price limits, sends rich product
+        data for the top 8 results, answers simple cases without the LLM, and checks that the answer only cites given products.</p>
+
+    <form class="d-flex mb-3" method="GET" action="{{ url_for('rag_compare') }}">
+        <input class="form-control mr-2" name="q" type="search" value="{{ search_query }}" placeholder="e.g. women silk dress under 1000" required>
+        <select class="custom-select mr-2" name="method" style="max-width: 230px">
+            {% for key, (label, _) in methods.items() %}<option value="{{ key }}" {% if key == method %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-primary" type="submit">Compare</button>
+    </form>
+
+    {% if answers %}
+    {% if parsed and parsed.has_price %}
+        <p class="small">Improved version searched for "<strong>{{ parsed.text }}</strong>" with price filter <strong>{{ parsed.describe() }}</strong>.</p>
+    {% endif %}
+    <div class="row">
+        {% for name in ['baseline', 'improved'] %}{% set a = answers[name] %}
+        <div class="col-md-6">
+            <div class="p-3 mb-3" style="border: 1px solid #ccc; border-radius: 5px; background:#f9f9f9; height: calc(100% - 16px)">
+                <h5 class="text-capitalize">{{ name }}</h5>
+                <p class="small text-muted mb-2">{{ a.found }} products found ·
+                    {% if a.used_llm %}LLM call {{ '%.0f' % a.latency_ms }} ms{% else %}no LLM call{% endif %}</p>
+                <div style="white-space: pre-line">{{ a.text }}</div>
+                {% if a.products %}
+                    <div class="small mt-2">Recommended:
+                        {% for p in a.products %}<a href="{{ url_for('doc_details', pid=p.pid) }}">#{{ p.rank }} {{ p.title }}{% if p.selling_price %} (₹{{ '{:,.0f}'.format(p.selling_price) }}){% endif %}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+                    </div>
+                {% endif %}
+                {% if a.note %}<div class="small text-muted mt-1">{{ a.note }}</div>{% endif %}
+                {% if a.prompt %}
+                    <details class="mt-2"><summary class="small">Prompt sent to the LLM</summary><pre>{{ a.prompt }}</pre></details>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+{% endblock %}
