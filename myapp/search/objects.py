@@ -98,14 +98,27 @@ class StatsDocument(BaseModel):
 
 
 class ResultItem(BaseModel):
+    """One row of the results page: a corpus document plus its rank and score
+    for the current query. `url` is the original e-commerce page."""
     pid: str
     title: str
+    rank: int
+    score: float
     description: Optional[str] = None
+    brand: Optional[str] = None
+    category: Optional[str] = None
+    sub_category: Optional[str] = None
+    selling_price: Optional[float] = None
+    actual_price: Optional[float] = None
+    discount: Optional[float] = None
+    average_rating: Optional[float] = None
+    out_of_stock: bool = False
     url: Optional[str] = None
-    ranking: Optional[float] = None
+    key_attributes: Dict[str, str] = {}   # e.g. {"Color": "Brown", "Fabric": "Cotton"}
+    identical_listings: int = 0           # exact copies hidden under this result
 
     def __str__(self) -> str:
         return self.model_dump_json(indent=2)
-    
+
     def to_json(self):
         return self.model_dump_json()
