@@ -60,3 +60,19 @@ input[type=submit]:hover {
     font-size: 0.95em;
     adding-left: 5px;
 }
+
+/* ---- Part 4: results and product pages ---- */
+.nav-links a { color: #c8102e; }
+.result { padding: 14px 0; border-bottom: 1px solid #eee; }
+.result-title { font-size: 1.1em; font-weight: 600; }
+.result-meta { font-size: 0.9em; color: #6c757d; margin: 2px 0 4px; }
+.price { font-weight: 700; color: #212529; }
+.old-price { text-decoration: line-through; color: #999; margin-left: 4px; }
+.discount { color: #1e7e34; font-weight: 600; margin-left: 4px; }
+.rating { background: #388e3c; color: #fff; border-radius: 3px; padding: 0 5px; font-size: 0.85em; }
+.rating.low { background: #f0ad4e; }
+.attr { display: inline-block; background: #f1f3f5; border-radius: 10px; padding: 0 8px;
+        margin: 2px 4px 2px 0; font-size: 0.8em; }
+.stock-out { color: #c8102e; font-weight: 600; font-size: 0.85em; }
+.score { font-size: 0.75em; color: #adb5bd; }
+.details-table th { width: 35%; font-weight: 600; color: #6c757d; }
